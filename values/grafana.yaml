@@ -1,0 +1,120 @@
+# grafana 14.0.1 (grafana-community). no PVC everything it shows is rebuilt from git.
+
+admin: # take existing admin username password that boostrap made
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+resources:
+  requests: { cpu: 50m, memory: 256Mi }
+  limits: { memory: 512Mi }
+
+persistence:
+  enabled: false # dashboards/datasources come from git nothing to keep
+
+testFramework:
+  enabled: false # helm test pod Argo doesn't run Helm tests
+
+# grafana config
+grafana.ini:
+  analytics:
+    reporting_enabled: false # no anonymous usage statistics
+    check_for_updates: false # dont auto update
+
+# location of dashboard 
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: kubernetes
+        orgId: 1
+        folder: Kubernetes 
+        type: file
+        disableDeletion: true # can't be deleted from the UI (they come from git)
+        editable: true # edits allowed, but lost on restart: change them in git
+        options:
+          path: /var/lib/grafana/dashboards/kubernetes
+
+dashboards: # the files inside the dashboard folder
+  kubernetes:                           
+    k8s-views-global:
+      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/refs/tags/v3.0.8/dashboards/k8s-views-global.json
+    k8s-views-namespaces:
+      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/refs/tags/v3.0.8/dashboards/k8s-views-namespaces.json
+    k8s-views-nodes:
+      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/refs/tags/v3.0.8/dashboards/k8s-views-nodes.json
+    k8s-views-pods:
+      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/refs/tags/v3.0.8/dashboards/k8s-views-pods.json
+    k8s-system-coredns:
+      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/refs/tags/v3.0.8/dashboards/k8s-system-coredns.json
+
+# custom dashboards for weather app as sidecar container 
+sidecar:
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    searchNamespace: ALL
+
+# the location of the data for each tool
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Mimir
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://mimir-query-frontend.monitoring.svc:8080/prometheus
+        isDefault: true
+        jsonData:
+          prometheusType: Mimir
+          timeInterval: 60s # k8s-monitoring scrapes every 60s
+          manageAlerts: false # rules live in git (PrometheusRule), not edited from Grafana
+
+      # logs
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki.monitoring.svc:3100
+        jsonData:
+          derivedFields: # scan each log for its trace connect to tempo
+            - name: TraceID
+              matcherRegex: 'trace_id=(\w+)'
+              datasourceUid: tempo
+              url: '$${__value.raw}' 
+              urlDisplayLabel: View trace
+
+      # traces
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://tempo.monitoring.svc:3200
+        jsonData:
+          tracesToLogsV2: # builds a query 
+            datasourceUid: loki
+            filterByTraceID: true
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+            tags:
+              - key: k8s.namespace.name 
+                value: namespace      
+          lokiSearch:
+            datasourceUid: loki
+          nodeGraph:
+            enabled: true
+
+      # alerts: see firing alerts and create silences from Grafana
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://mimir-alertmanager.monitoring.svc:8080   # Grafana adds /alertmanager itself
+        jsonData:
+          implementation: mimir
+          handleGrafanaManagedAlerts: false   # alerts come from the Mimir ruler, not Grafana
+
+
+
+          

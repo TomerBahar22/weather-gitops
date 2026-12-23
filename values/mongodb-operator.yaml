@@ -1,0 +1,16 @@
+# MongoDB Controllers for Kubernetes (mongodb/mongodb-kubernetes), used only for
+# MongoDBCommunity. Watches its own namespace ("mongo") and creates the database
+# pods' ServiceAccount there.
+operator:
+  watchedResources:
+    - mongodbcommunity
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  # Enterprise-only features, not used here
+  enableClusterMongoDBRoles: false
+  webhook:
+    registerConfiguration: false
+    installClusterRole: false
+  telemetry:
+    enabled: false

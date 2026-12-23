@@ -1,0 +1,22 @@
+# groundhog2k/redis, shared by redis-stage and redis-prod.
+# Service name "redis": the weather chart connects to redis://redis:6379
+fullnameOverride: redis
+
+redisConfig: |
+  save ""
+  appendonly no
+  maxmemory 64mb
+  maxmemory-policy allkeys-lru
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+podSecurityContext:
+  fsGroup: 999
+  supplementalGroups: [999]
+  seccompProfile:
+    type: RuntimeDefault

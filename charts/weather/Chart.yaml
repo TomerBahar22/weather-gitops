@@ -1,0 +1,11 @@
+apiVersion: v2
+name: weather-app
+description: Weather app Helm chart
+type: application
+version: 0.8.0
+
+# My common code in my library chart
+dependencies:
+- name: libchart
+  version: 0.2.0
+  repository: file://../libchart

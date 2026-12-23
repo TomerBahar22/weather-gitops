@@ -1,0 +1,36 @@
+# gateway ALB for weather app one for two enviroments
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+    targetRevision: main
+    path: manifests/gateway
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gateway
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+      - RespectIgnoreDifferences=true
+  # the WAF ARN changes daily, so bootstrap.sh sets it on the live object; don't revert it
+  ignoreDifferences:
+    - group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      jqPathExpressions: [".spec.wafV2"]

@@ -1,0 +1,45 @@
+# One-time conversion of the data volume for the operator. Runs every day but only
+# acts once: if the marker file is missing, it empties the volume (data from the
+# old self-made chart: different user ID and a standalone mongod, which the
+# operator's replica set can't take over) and hands the root to the operator's
+# user (2000). Search history has a 1-hour TTL, so nothing of value is lost.
+# Wave 1: Argo CD waits for this Job to finish before creating MongoDB (wave 2).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prepare-mongo-volume
+  namespace: mongo
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: prepare
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              if [ -f /data/.mongodb-operator ]; then
+                echo "volume already prepared for the operator - nothing to do"
+                exit 0
+              fi
+              echo "first start with the operator: emptying the volume"
+              find /data -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +
+              touch /data/.mongodb-operator
+              chown 2000:2000 /data
+              ls -la /data
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data-volume-weather-mongo-0

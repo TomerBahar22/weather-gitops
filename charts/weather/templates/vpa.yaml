@@ -1,0 +1,25 @@
+{{- if .Values.vpa.enabled }}
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  targetRef:
+    apiVersion: "argoproj.io/v1alpha1"
+    kind: Rollout
+    name: {{ .Release.Name }}
+  updatePolicy:
+    updateMode: "Off"
+  resourcePolicy:
+    containerPolicies:
+    - containerName: "weather-app"
+      minAllowed:
+        cpu: {{ .Values.vpa.minAllowed.cpu }}
+        memory: {{ .Values.vpa.minAllowed.memory }}
+      maxAllowed:
+        cpu: {{ .Values.vpa.maxAllowed.cpu }}
+        memory: {{ .Values.vpa.maxAllowed.memory }}
+      controlledResources:
+        {{- toYaml .Values.vpa.controlledResources | nindent 6 }}
+      controlledValues: {{ .Values.vpa.controlledValues }}
+{{- end }}

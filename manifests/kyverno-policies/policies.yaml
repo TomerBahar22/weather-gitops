@@ -1,0 +1,33 @@
+# Only weather-app images signed by the Jenkins pipeline (cosign + KMS key) may run.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-weather-image-signature
+spec:
+  background: false          
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: weather-app-signed-by-ci
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [weather-stage, weather-product]
+      verifyImages:
+        - imageReferences:
+            - "123456789012.dkr.ecr.eu-north-1.amazonaws.com/weather-app*"
+          failureAction: Enforce # fail to launch pods with unsigned images
+          mutateDigest: false    # don't rewrite tags to digests (Argo would show drift)
+          verifyDigest: false # dont use digests, only tags
+          attestors:
+            - entries:
+                - keys:
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErwmwvz2hQOgi87z04qqa3Yrj5wjG
+                      xFzSZM40Sgztx7k8kSFxykjyU4hPLvo4d+R+G+HNKMCw34bC6zLuqAkBRw==
+                      -----END PUBLIC KEY-----
+                    rekor:
+                      ignoreTlog: true  
+                    ctlog:
+                      ignoreSCT: true 

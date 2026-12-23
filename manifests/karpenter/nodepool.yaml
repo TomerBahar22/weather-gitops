@@ -1,0 +1,55 @@
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: karpenter
+spec:
+  # Template section that describes how to template out NodeClaim resources that Karpenter will provision
+  # Karpenter will consider this template to be the minimum requirements needed to provision a Node using this NodePool
+  # It will overlay this NodePool with Pods that need to schedule to further constrain the NodeClaims
+  # Karpenter will provision to launch new Nodes for the cluster
+  template:
+    spec:
+      # References the Cloud Provider's NodeClass resource, see your cloud provider specific documentation
+      nodeClassRef:
+        group: karpenter.k8s.aws  # Updated since only a single version will be served
+        kind: EC2NodeClass
+        name: default
+      
+      expireAfter: Never # The amount of time a Node can live on the cluster before being removed
+
+      terminationGracePeriod: 1h # the amount of time a node get before it is forcibly deleted after a delete call
+
+      # Requirements that constrain the parameters of provisioned nodes.
+      requirements:
+        # Same types as the EKS node group: 2 vCPU / 8 GiB, several spot pools
+        - key: "node.kubernetes.io/instance-type"
+          operator: In
+          values: ["t3.large", "m5.large", "m6i.large"]
+        - key: "topology.kubernetes.io/zone"
+          operator: In
+          values: ["eu-north-1a", "eu-north-1b"]
+        - key: "kubernetes.io/arch"
+          operator: In
+          values: ["amd64"]
+        - key: "karpenter.sh/capacity-type"
+          operator: In
+          values: ["spot"]
+
+  # Disruption section which describes the ways in which Karpenter can disrupt and replace Nodes
+  disruption:
+    # Describes which types of Nodes Karpenter should consider for consolidation
+    # If using 'WhenEmptyOrUnderutilized', Karpenter will consider all nodes for consolidation and attempt to remove or replace Nodes when it discovers that the Node is empty or underutilized and could be changed to reduce cost
+    # If using 'Balanced', Karpenter considers the same nodes as 'WhenEmptyOrUnderutilized' but only consolidates when the estimated savings are worth the disruption to running pods
+    # If using `WhenEmpty`, Karpenter will only consider nodes for consolidation that contain no workload pods
+    consolidationPolicy: Balanced 
+
+    consolidateAfter: 1m # The amount of time Karpenter should wait to consolidate a node after a pod has been added or removed from the node.
+
+  # Resource limits constrain the total size of the pool.
+  # Limits prevent Karpenter from creating new instances once the limit is exceeded.
+  limits:
+    cpu: "4"     # 2 nodes x 2 vCPU
+    memory: 16Gi # 2 nodes x 8 GiB
+    # limits.nodes constrains maximum node count during scaling
+    nodes: 2
+

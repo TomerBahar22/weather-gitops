@@ -1,0 +1,20 @@
+# Namespace for the Jenkins agent pods, and the agent ServiceAccount.
+# Terraform binds this ServiceAccount to the ECR-push IAM role (Pod Identity).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-agent
+  namespace: jenkins
+
+---
+# Terraform CI pods read-only AWS role for plan
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-terraform
+  namespace: jenkins

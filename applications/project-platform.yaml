@@ -1,0 +1,89 @@
+# Platform: cluster-wide controllers and operators
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1" # create before the Applications that use it
+spec:
+  description: Cluster-wide controllers and operators
+  sourceRepos: # Where manifests can come from
+    - http://10.0.17.18/tomer.bahar/gitops.git 
+    - https://charts.jetstack.io
+    - https://cloudnative-pg.github.io/charts
+    - https://aws.github.io/eks-charts
+    - https://kubernetes-sigs.github.io/external-dns/
+    - https://prometheus-community.github.io/helm-charts
+    - https://mongodb.github.io/helm-charts
+    - https://istio-release.storage.googleapis.com/charts
+    - https://kyverno.github.io/kyverno/
+    - https://grafana.github.io/helm-charts # mimir-distributed, loki, k8s-monitoring
+    - https://grafana-community.github.io/helm-charts # tempo, grafana
+    - https://helm.releases.hashicorp.com # vault
+    - https://kubernetes-sigs.github.io/metrics-server/
+    - https://falcosecurity.github.io/charts
+    - https://argoproj.github.io/argo-helm # argo-rollouts
+    - https://github.com/kubernetes-sigs/gateway-api.git # Gateway API CRDs
+    - https://github.com/aws/karpenter-provider-aws # Karpenter CRDs and controller
+  destinations: # Where resources can be deployed server and namespace
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: cnpg-system
+    - server: https://kubernetes.default.svc
+      namespace: kube-system # AWS Load Balancer Controller
+    - server: https://kubernetes.default.svc
+      namespace: external-dns
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: mongo # MongoDB operator (watches its own namespace)
+    - server: https://kubernetes.default.svc
+      namespace: jenkins # agent + controller ServiceAccounts
+    - server: https://kubernetes.default.svc
+      namespace: istio-system # Istio control plane (istiod, istio-cni, istio-base) and mesh policies
+    - server: https://kubernetes.default.svc
+      namespace: kyverno # Kyverno control plane (admission webhook) and policies
+    - server: https://kubernetes.default.svc
+      namespace: vault
+    - server: https://kubernetes.default.svc
+      namespace: vault-secrets-operator-system
+    - server: https://kubernetes.default.svc
+      namespace: falco-operator # Falco operator
+    - server: https://kubernetes.default.svc
+      namespace: argo-rollouts # ArgoCD rollouts (canary deployment)
+    - server: https://kubernetes.default.svc
+      namespace: gateway # Gateway for the weather app
+    - server: https://kubernetes.default.svc
+      namespace: karpenter # Karpenter cluster autoscaler
+  clusterResourceWhitelist: # What cluster scoped Kubernetes kinds are allowed
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: storage.k8s.io
+      kind: StorageClass
+    - group: gateway.networking.k8s.io
+      kind: GatewayClass
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy # istio-base
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicyBinding
+    - group: kyverno.io
+      kind: ClusterPolicy
+    - group: apiregistration.k8s.io
+      kind: APIService # metrics-server registers the metrics.k8s.io API
+    - group: karpenter.sh
+      kind: NodePool
+    - group: karpenter.k8s.aws
+      kind: EC2NodeClass
+

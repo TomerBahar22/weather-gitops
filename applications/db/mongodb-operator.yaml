@@ -1,0 +1,47 @@
+# MongoDB Controllers for Kubernetes (official operator). Watches namespace "mongo",
+# where the MongoDBCommunity resource lives (manifests/mongodb).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mongodb-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://mongodb.github.io/helm-charts
+      chart: mongodb-kubernetes
+      targetRevision: 1.14.0
+      helm:
+        valueFiles:
+          - $values/values/mongodb-operator.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      ref: values # "$values" above = this repo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mongo
+  # webhooks get their caBundle injected at runtime (cert-manager / the operator);
+  # without this Argo shows OutOfSync forever and selfHeal could wipe the injected value
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: false   # removing a controller by mistake would take its CRDs/objects with it
+      selfHeal: true
+    retry:           # child apps aren't awaited between waves; retries cover the first-sync race
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true          # large CRDs don't fit client-side apply
+      - RespectIgnoreDifferences=true

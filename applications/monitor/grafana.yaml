@@ -1,0 +1,38 @@
+# Grafana: the UI over Mimir (metrics), Loki (logs), Tempo (traces) and Mimir's Alertmanager.
+# ClusterIP only: kubectl -n monitoring port-forward svc/grafana 3000:80
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: grafana
+      targetRevision: 14.0.1
+      helm:
+        releaseName: grafana
+        valueFiles:
+          - $values/values/grafana.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

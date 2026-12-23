@@ -1,0 +1,30 @@
+# Jenkins on EKS: namespace, agent ServiceAccount (Pod Identity -> ECR push) and the
+# controller ServiceAccount + token that bootstrap.sh prints for Manage Jenkins > Clouds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: platform
+  source:
+    repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+    targetRevision: main
+    path: manifests/jenkins
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jenkins
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:           # child apps aren't awaited between waves; retries cover the first-sync race
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true

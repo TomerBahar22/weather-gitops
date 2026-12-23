@@ -1,0 +1,11 @@
+# Karpenter controller (aws/karpenter-provider-aws chart)
+settings:
+  clusterName: project-eks-cluster
+replicas: 1 
+serviceAccount:
+  create: true
+  name: karpenter # connect to its IAM role by Pod Identity
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }

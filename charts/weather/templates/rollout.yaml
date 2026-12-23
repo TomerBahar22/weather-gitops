@@ -1,0 +1,126 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "weather-app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.hpa.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false   # the app never calls the Kubernetes API
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: weather-app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          env:
+          - name: API_WEATHER
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.apiKeySecret }}
+                key: API_WEATHER
+          - name: APP_ENV
+            value: {{ .Values.appEnv | default "prod" | quote }}
+          - name: METRICS_PORT
+            value: {{ if .Values.metrics.enabled }}{{ .Values.metrics.port | quote }}{{ else }}""{{ end }}
+          {{- if eq (.Values.appEnv | default "prod") "stage" }}
+          - name: LOGS_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.logsTokenSecret }}
+                key: token
+          {{- end }}
+          {{- if .Values.redis.enabled }}
+          - name: REDIS_URL
+            value: "redis://{{ .Values.redis.host }}:{{ .Values.redis.port }}/0"
+          - name: CACHE_TTL_SECONDS
+            value: {{ .Values.redis.ttlSeconds | quote }}
+          {{- end }}
+          {{- if .Values.mongo.enabled }}
+          - name: MONGO_URI
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.mongo.uriSecret }}
+                key: MONGO_URI
+          - name: HISTORY_TTL_SECONDS
+            value: {{ .Values.mongo.historyTtlSeconds | quote }}
+          {{- end }}
+          {{- if .Values.postgres.enabled }}
+          - name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.postgres.urlSecret }}
+                key: DATABASE_URL
+                optional: true
+          - name: SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.postgres.sessionKeySecret }}
+                key: SECRET_KEY
+                optional: true
+          {{- end }}
+          {{- if .Values.tracing.enabled }}
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: {{ .Values.tracing.endpoint | quote }}
+          - name: OTEL_SERVICE_NAME
+            value: {{ .Values.tracing.serviceName | quote }}
+          - name: OTEL_RESOURCE_ATTRIBUTES
+            value: "deployment.environment={{ .Values.appEnv | default "prod" }},k8s.namespace.name={{ .Release.Namespace }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.readinessProbe.path }}
+              port: {{ .Values.containerPort }}
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.livenessProbe.path }}
+              port: {{ .Values.containerPort }}
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+          resources:
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+            limits:
+              memory: {{ .Values.resources.limits.memory | quote }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+  strategy:
+    canary:
+      {{- if .Values.strategy.enabled }}
+      analysis:
+        templates:
+          - templateName: {{ .Release.Name }}-success-rate
+        startingStep: {{ .Values.strategy.analysis.startingStep }}
+        args:
+          - name: namespace
+            value: {{ .Release.Namespace }}
+      {{- end }}
+      steps:
+        {{- toYaml .Values.strategy.steps | nindent 8 }}

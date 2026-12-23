@@ -1,0 +1,47 @@
+# AWS Load Balancer Controller: turns the shared Gateway (manifests/gateway) into the app ALB.
+# Needs cert-manager (webhook certificate) and its Pod Identity role (Terraform).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      targetRevision: 3.5.0
+      helm:
+        valueFiles:
+          - $values/values/aws-load-balancer-controller.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      ref: values # "$values" above = this repo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  # webhooks get their caBundle injected at runtime (cert-manager / the operator);
+  # without this Argo shows OutOfSync forever and selfHeal could wipe the injected value
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: false   # removing a controller by mistake would take its CRDs/objects with it
+      selfHeal: true
+    retry:           # child apps aren't awaited between waves; retries cover the first-sync race
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true          # large CRDs don't fit client-side apply
+      - RespectIgnoreDifferences=true

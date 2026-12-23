@@ -1,0 +1,29 @@
+# Mesh security policies (PeerAuthentication). Needs the CRDs from istio-base.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mesh-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: weather
+  source:
+    repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+    targetRevision: main
+    path: manifests/mesh-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - SkipDryRunOnMissingResource=true

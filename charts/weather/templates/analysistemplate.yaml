@@ -1,0 +1,26 @@
+{{- if .Values.strategy.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}-success-rate
+  labels:
+    {{- include "weather-app.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: namespace
+  metrics:
+    - name: success-rate
+      interval: 5m #run every 5 minutes
+      #return a list of results, if the first result success rate is greater than or equal to 0.95, the analysis is successful
+      successCondition: isNaN(result[0]) || result[0] >= 0.95 
+      failureLimit: 3
+      provider:
+        prometheus:
+          address: http://mimir-query-frontend.monitoring.svc:8080/prometheus
+          timeout: 40
+          # The query calculates the sum success rate of HTTP requests to the weather app in the specified namespace
+          query: |
+            sum(rate(flask_http_request_duration_seconds_count{namespace="{{ "{{args.namespace}}" }}",status!~"5.."}[5m]))
+            /
+            sum(rate(flask_http_request_duration_seconds_count{namespace="{{ "{{args.namespace}}" }}"}[5m]))
+{{- end }}

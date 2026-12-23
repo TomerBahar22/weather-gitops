@@ -1,0 +1,41 @@
+# Barman Cloud plugin: backs up Postgres to S3 and restores from it.
+# Needs cert-manager ready and the CNPG operator installed first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cnpg-barman-plugin
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2" # after cert-manager and the operator
+spec:
+  project: platform
+  source:
+    repoURL: https://cloudnative-pg.github.io/charts
+    chart: plugin-barman-cloud
+    targetRevision: 0.8.0 # plugin v0.15.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cnpg-system
+  # webhooks get their caBundle injected at runtime; without this Argo shows
+  # OutOfSync forever and selfHeal could wipe the injected value
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: false   # removing an operator by mistake would take its CRDs/objects with it
+      selfHeal: true
+    retry:           # child apps aren't awaited between waves; retries cover the first-sync race
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true          # CNPG's CRDs are too big for client-side apply
+      - RespectIgnoreDifferences=true

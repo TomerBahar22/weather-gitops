@@ -1,0 +1,54 @@
+# applicationSet for weather app production env is manual sync, stage env is auto sync
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: weather
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  generators:
+    # prod as-is manual sync
+    - list:
+        elements:
+          - env: prod
+            namespace: weather-product
+    # stage same template plus auto-sync
+    - list:
+        elements:
+          - env: stage
+            namespace: weather-stage
+        template:
+          metadata: {}
+          spec:
+            project: weather
+            destination: {}
+            syncPolicy:
+              automated:
+                prune: true
+                selfHeal: true
+              retry:
+                limit: 10
+              syncOptions:
+                - CreateNamespace=true
+  template:
+    metadata:
+      name: 'weather-{{env}}'
+    spec:
+      project: weather
+      sources:
+        - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+          targetRevision: main
+          path: charts/weather
+          helm:
+            valueFiles:
+              - '$values/envs/{{env}}/values.yaml'
+        - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

@@ -1,0 +1,45 @@
+# The static EBS volume from terraform/persistent (survives the daily teardown),
+# pre-bound to the PVC name the operator's StatefulSet uses for its data volume:
+#   data-volume-<MongoDBCommunity name>-<ordinal>  ->  data-volume-weather-mongo-0
+# The StatefulSet finds this PVC already there and uses it instead of creating one.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mongo-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain # deleting the PV never deletes the EBS volume
+  storageClassName: "" # static: no dynamic provisioning
+  claimRef:
+    namespace: mongo
+    name: data-volume-weather-mongo-0
+  csi:
+    driver: ebs.csi.aws.com
+    volumeHandle: vol-02a7970f56e4b855c # terraform -chdir=persistent output mongo_data_volume_id
+    fsType: ext4
+  nodeAffinity: # an EBS volume can only attach in its own AZ
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: topology.kubernetes.io/zone
+              operator: In
+              values: ["eu-north-1a"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-volume-weather-mongo-0
+  namespace: mongo
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ""
+  volumeName: mongo-data
+  resources:
+    requests:
+      storage: 10Gi

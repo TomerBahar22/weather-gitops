@@ -1,0 +1,89 @@
+# One MongoDB replica set with a single member, managed by the operator
+# (apps/mongodb-operator.yaml). Two databases, one per environment, each
+# with its own user that can only read/write its own database.
+#
+# Passwords come from Secrets that bootstrap.sh creates in this namespace:
+#   mongo-root       (key: password)       -> user root (admin, for debugging)
+#   mongo-app-users  (stage-password, prod-password)
+# The app's MONGO_URI is built by bootstrap.sh too (Secret mongo-uri per env):
+#   mongodb://weather_stage:...@weather-mongo-0.weather-mongo-svc.mongo.svc.cluster.local:27017/weather_stage?replicaSet=weather-mongo&authSource=weather_stage
+apiVersion: mongodbcommunity.mongodb.com/v1
+kind: MongoDBCommunity
+metadata:
+  name: weather-mongo # also the replica set name; its Service is weather-mongo-svc
+  namespace: mongo
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  type: ReplicaSet
+  members: 1
+  version: "8.0.17"
+  security:
+    authentication:
+      modes: ["SCRAM"]
+  users:
+    - name: root
+      db: admin
+      passwordSecretRef:
+        name: mongo-root
+        key: password
+      roles:
+        - name: root
+          db: admin
+      scramCredentialsSecretName: mongo-root
+      connectionStringSecretName: weather-mongo-root
+    - name: weather_stage
+      db: weather_stage # the user lives in its own database -> authSource=weather_stage
+      passwordSecretRef:
+        name: mongo-app-users
+        key: stage-password
+      roles:
+        - name: readWrite
+          db: weather_stage # no access to the other env
+      scramCredentialsSecretName: weather-stage
+      connectionStringSecretName: weather-mongo-stage
+    - name: weather_prod
+      db: weather_prod
+      passwordSecretRef:
+        name: mongo-app-users
+        key: prod-password
+      roles:
+        - name: readWrite
+          db: weather_prod
+      scramCredentialsSecretName: weather-prod
+      connectionStringSecretName: weather-mongo-prod
+  additionalMongodConfig:
+    storage.wiredTiger.engineConfig.cacheSizeGB: 0.25
+  statefulSet:
+    spec:
+      volumeClaimTemplates:
+        # data: the static PVC in volume.yaml already exists, so this template only
+        # documents its shape (it is not used to create a new volume)
+        - metadata:
+            name: data-volume
+          spec:
+            storageClassName: ""
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 10Gi
+        # logs: throwaway, a new gp3 volume every day
+        - metadata:
+            name: logs-volume
+          spec:
+            storageClassName: gp3
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 2Gi
+      template:
+        spec:
+          containers:
+            - name: mongod
+              resources:
+                requests: { cpu: 100m, memory: 512Mi }
+                limits: { memory: 768Mi }
+            - name: mongodb-agent
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 256Mi }

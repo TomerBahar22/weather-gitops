@@ -1,0 +1,8 @@
+admissionController:
+  replicas: 1
+backgroundController:
+  enabled: false
+reportsController:
+  replicas: 1
+cleanupController:
+  enabled: false

@@ -1,0 +1,5 @@
+image:
+  tag: v1.7.5
+route:
+  host: "weather.tomerbahar.click"
+appEnv: prod

@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://github.com/aws/karpenter-provider-aws
+      path: charts/karpenter
+      targetRevision: v1.15.1
+      helm:
+        valueFiles:
+          - $values/values/karpenter.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      path: manifests/karpenter
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: karpenter
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

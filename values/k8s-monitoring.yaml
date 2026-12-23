@@ -1,0 +1,92 @@
+# k8s-monitoring 4.5.5: the collection side. One Alloy (Deployment) does metrics, pod logs,
+# OTLP traces and PrometheusRule sync; plus kube-state-metrics and node-exporter.
+cluster:
+  name: project-eks-cluster # added as the "cluster" label on everything
+
+destinations:
+  mimir:
+    type: prometheus
+    url: http://mimir-distributor.monitoring.svc:8080/api/v1/push
+    rules: # PrometheusRule objects -> Mimir ruler
+      enabled: true
+      address: http://mimir-ruler.monitoring.svc:8080 
+  loki: 
+    type: loki
+    url: http://loki.monitoring.svc:3100/loki/api/v1/push
+  tempo:
+    type: otlp
+    url: tempo.monitoring.svc:4317 # OTLP over gRPC uses a gRPC target, not a web URL
+    tls:
+      insecure: true # plain gRPC inside the cluster (the mesh adds mTLS)
+    metrics: { enabled: false } # Tempo only takes traces
+    logs:    { enabled: false }
+    traces:  { enabled: true }
+
+# one collector: with a single collector every feature is assigned to it automatically
+collectors:
+  alloy:
+    presets: [deployment, otel-receiver, small] # 1 replica Deployment
+
+# what to collect
+clusterMetrics: # kubelet, cAdvisor, kube-state-metrics
+  enabled: true
+  # The chart keeps only an allowlist of metrics (fewer series in Mimir). The Grafana
+  # dashboards (dotdc Kubernetes Views) also query these, so add them to the allowlist.
+  cadvisor:
+    metricsTuning:
+      includeMetrics:
+        - container_cpu_cfs_throttled_seconds_total
+        - container_network_receive_errors_total
+        - container_network_transmit_errors_total
+        - container_oom_events_total
+        - machine_cpu_cores
+  kube-state-metrics:
+    metricsTuning:
+      includeMetrics:
+        - kube_deployment_labels
+        - kube_endpoint_info
+        - kube_hpa_labels
+        - kube_ingress_info
+        - kube_namespace_created
+        - kube_namespace_labels
+        - kube_networkpolicy_labels
+        - kube_pod_container_status_last_terminated_exitcode
+        - kube_pod_container_status_ready
+        - kube_pod_container_status_running
+        - kube_pod_container_status_terminated
+        - kube_pod_container_status_waiting
+        - kube_pod_status_qos_class
+        - kube_pod_status_scheduled
+        - kube_secret_info
+        - kube_service_info
+  kubeDNS: # CoreDNS metrics (off by default): for the CoreDNS dashboard
+    enabled: true
+hostMetrics: # node-exporter
+  enabled: true
+  linuxHosts:
+    enabled: true
+    metricsTuning:
+      includeMetrics: # used by the dashboards, not in the default allowlist
+        - node_disk_io_now
+        - node_time_seconds
+podLogsViaKubernetesApi: # collect stdout and stderr on each pod
+  enabled: true
+prometheusOperatorObjects: #taake metrics from ServiceMonitors 
+  enabled: true
+applicationObservability: # OTLP receiver for the app's traces
+  enabled: true
+  receivers:
+    otlp:
+      http:
+        enabled: true # the app exports OTLP/HTTP to :4318
+
+# extra exporters
+telemetryServices:
+  kube-state-metrics: # watch API and turn objects to metrics
+    deploy: true
+  node-exporter: #watch the node(machine) and turn to metrics
+    deploy: true
+
+alloy-operator: # controller watch alloy resources and creates the alloy workloads
+  waitForAlloyRemoval:
+    enabled: false # no need the terraform is destroyed daily 

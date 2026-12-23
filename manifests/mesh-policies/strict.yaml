@@ -1,0 +1,57 @@
+# Istio ambient: mesh pod-to-pod traffic is always mTLS.
+# that are called from OUTSIDE the mesh:ALB -> weather app (8080) , Kubernetes API server -> operator admission webhooks
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system   # root namespace applies to the whole mesh
+spec:
+  mtls:
+    mode: STRICT
+---
+# ALB (target-type ip) -> app pods: plain HTTP on 8080
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: alb-to-app
+  namespace: weather-stage
+spec:
+  selector:
+    matchLabels:
+      app: weather-stage
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    8080:
+      mode: PERMISSIVE
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: alb-to-app
+  namespace: weather-product
+spec:
+  selector:
+    matchLabels:
+      app: weather-product
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    8080:
+      mode: PERMISSIVE
+---
+# API server -> CloudNativePG operator webhook
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: api-server-webhook
+  namespace: cnpg-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    9443:
+      mode: PERMISSIVE

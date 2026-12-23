@@ -1,0 +1,15 @@
+# Dynamic gp3 volumes (EBS CSI): the CloudNativePG disks and the MongoDB logs volume.
+# Throwaway by design: the volumes are deleted every night (reclaimPolicy Delete);
+# Postgres is rebuilt from the S3 backups every morning. (The MongoDB data volume is the
+# opposite: static and kept, so it uses storageClassName "" instead.)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer # create the disk in the AZ where the pod lands
+reclaimPolicy: Delete
+allowVolumeExpansion: true

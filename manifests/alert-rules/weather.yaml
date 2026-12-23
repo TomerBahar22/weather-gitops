@@ -1,0 +1,45 @@
+# Alert rules for the weather app and the platform . every pod gone , most weatherAPI calls fail , 
+# container keeps restarting
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: weather-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: weather-app
+      rules:
+        # every pod gone: kube-state-metrics still reports 0, unlike "up" (no pods = no series)
+        - alert: WeatherAppDown
+          expr: kube_deployment_status_replicas_available{deployment=~"weather-stage|weather-product"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.deployment }} has no available replicas"
+            description: "No pod of {{ $labels.deployment }} has been Ready for 2 minutes. Check: kubectl -n {{ $labels.namespace }} get pods"
+
+        # most calls to WeatherAPI fail (key, quota, or their outage)
+        - alert: WeatherApiFailing
+          expr: |
+            sum by (namespace) (rate(weather_api_requests_total{result!="ok"}[5m]))
+              / sum by (namespace) (rate(weather_api_requests_total[5m]))
+              > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}: {{ $value | humanizePercentage }} of WeatherAPI calls are failing"
+            description: "Over half of the WeatherAPI calls failed for 10 minutes (results: api_error, bad_response, request_failed)."
+
+    - name: platform
+      rules:
+        # a container keeps restarting (crash loop, OOMKilled, failing liveness probe)
+        - alert: PodCrashLooping
+          expr: increase(kube_pod_container_status_restarts_total{namespace=~"weather-.*|mongo|postgres|monitoring"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted {{ $value | humanize }} times in 15m"
+            description: "Check why: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}"

@@ -1,0 +1,38 @@
+# k8s-monitoring: the collection side. Alloy Operator + one Alloy collector (metrics, pod logs,
+# OTLP traces, PrometheusRule sync to the Mimir ruler), kube-state-metrics, node-exporter.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: k8s-monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: k8s-monitoring
+      targetRevision: 4.5.5
+      helm:
+        releaseName: k8s-monitoring
+        valueFiles:
+          - $values/values/k8s-monitoring.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false # brings the Alloy Operator and its CRD
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

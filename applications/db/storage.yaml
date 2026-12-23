@@ -1,0 +1,29 @@
+# StorageClass gp3 (EBS CSI), for the Postgres disks and the MongoDB logs volume.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: platform
+  source:
+    repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+    targetRevision: main
+    path: manifests/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:           # child apps aren't awaited between waves; retries cover the first-sync race
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true

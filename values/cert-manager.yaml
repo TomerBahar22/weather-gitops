@@ -1,0 +1,6 @@
+# cert-manager (jetstack/cert-manager)
+crds:
+  enabled: true
+global:
+  leaderElection:
+    namespace: cert-manager # default is kube-system

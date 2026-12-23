@@ -1,0 +1,6 @@
+image:
+  tag: v1.7.5
+route:
+  host: "stage.tomerbahar.click"
+  sourceIps: ["203.0.113.10/32"] # example address: replace with your own
+appEnv: stage

@@ -1,0 +1,34 @@
+# Weather app (stage + prod), its Redis caches, and the database objects it
+# uses (MongoDB replica set, Postgres databases).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: weather
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Weather app (stage + prod), Redis, and the app's database objects
+  sourceRepos: # Where manifests can come from
+    - http://10.0.17.18/tomer.bahar/gitops.git
+    - https://groundhog2k.github.io/helm-charts/
+  destinations: # Where resources can be deployed server and namespace
+    - server: https://kubernetes.default.svc
+      namespace: weather-stage
+    - server: https://kubernetes.default.svc
+      namespace: weather-product
+    - server: https://kubernetes.default.svc
+      namespace: mongo
+    - server: https://kubernetes.default.svc
+      namespace: postgres
+    - server: https://kubernetes.default.svc
+      namespace: istio-system # mesh-policies app 
+    - server: https://kubernetes.default.svc
+      namespace: cnpg-system   # mesh-policies: webhook exception for the CNPG operator
+    - server: https://kubernetes.default.svc
+      namespace: vault # network-policies app
+  clusterResourceWhitelist: # What cluster scoped Kubernetes kinds are allowed
+    - group: ""
+      kind: Namespace
+    - group: ""
+      kind: PersistentVolume # the static MongoDB volume

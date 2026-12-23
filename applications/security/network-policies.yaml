@@ -1,0 +1,27 @@
+# Kubernetes NetworkPolicies (enforced by the VPC CNI policy agent, Terraform: eks module)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: network-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: weather
+  source:
+    repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+    targetRevision: main
+    path: manifests/network-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: weather-stage  # The namespace is irrelevant, as the app deploys multiple NetworkPolicy objects to multiple namespaces.
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,19 @@
+# ExternalDNS (kubernetes-sigs/external-dns)
+provider:
+  name: aws
+env:
+  - name: AWS_DEFAULT_REGION
+    value: eu-north-1
+serviceAccount:
+  create: true
+  name: external-dns # bound to its IAM role by Pod Identity
+sources:
+  - gateway-httproute # hosts of HTTPRoutes on the shared Gateway
+domainFilters:
+  - tomerbahar.click
+policy: sync # delete record when the HTTPRoute is gone
+registry: txt # use TXT records to mark ownership of DNS records
+txtOwnerId: weather-eks # keep it stable: a new cluster must recognise yesterday's records
+resources:
+  requests: { cpu: 10m, memory: 48Mi }
+  limits: { memory: 128Mi }

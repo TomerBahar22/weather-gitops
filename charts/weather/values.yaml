@@ -1,0 +1,126 @@
+# Shared defaults. Per-env overrides live in envs/stage/values.yaml and envs/prod/values.yaml.
+replicaCount: 2
+image:
+  repository: 123456789012.dkr.ecr.eu-north-1.amazonaws.com/weather-app
+  tag: "" # set per env (Jenkins updates it)
+  pullPolicy: IfNotPresent
+containerPort: 8080
+service:
+  port: 8080
+  targetPort: 8080
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    memory: "256Mi"
+readinessProbe:
+  path: /healthz
+  initialDelaySeconds: 5
+  periodSeconds: 10
+livenessProbe:
+  path: /healthz
+  initialDelaySeconds: 15
+  periodSeconds: 20
+# This env's HTTPRoute on the shared Gateway (manifests/gateway)
+route:
+  host: "" # set per env
+  healthCheckPath: /healthz
+  sourceIps: [] # empty = open to everyone
+gateway:
+  name: weather-gateway
+  namespace: gateway
+# Prometheus metrics (request count/latency per route, WeatherAPI calls) on a
+# separate port that the HTTPRoute doesn't route
+metrics:
+  enabled: true
+  port: 9200
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+apiKeySecret: weather-api
+# "stage" turns on the on-demand /debug/logs feature; prod must stay "prod"
+appEnv: prod
+logsTokenSecret: weather-logs-token
+# Connection to the Redis cache deployed by the redis-<env> Argo apps
+redis:
+  enabled: true
+  host: redis
+  port: 6379
+  ttlSeconds: 600
+# MongoDB search history: MONGO_URI comes from the mongo-uri Secret (created by bootstrap.sh)
+mongo:
+  enabled: true
+  uriSecret: mongo-uri
+  historyTtlSeconds: 3600
+# PostgreSQL user accounts (CloudNativePG cluster weather-pg)
+postgres:
+  enabled: true
+  urlSecret: database-url
+  sessionKeySecret: flask-secret
+# Security context: run as non-root user, read-only root filesystem, no privilege escalation
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+# OpenTelemetry traces: app -> Alloy (OTLP/HTTP) -> Tempo
+tracing:
+  enabled: true
+  endpoint: http://k8s-monitoring-alloy.monitoring.svc:4318
+  serviceName: weather-app
+
+# Secrets from Vault through VSO
+vault:
+  enabled: true
+  refreshAfter: 60s
+  secrets:
+    - name: weather-api
+    - name: flask-secret
+    - name: mongo-uri
+    - name: database-url
+    - name: weather-logs-token
+      stageOnly: true # /debug/logs exists only in stage
+
+# HPA for CPU scaling
+hpa:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 90
+
+# VPA for CPU/memory scaling
+vpa:
+  enabled: false
+  minAllowed:
+    cpu: 100m
+    memory: 128Mi
+  maxAllowed:
+    cpu: 2
+    memory: 2Gi
+  controlledResources:
+    - cpu
+    - memory
+  controlledValues: RequestsAndLimits 
+
+# Canary rollout; the analysis (success-rate from Mimir) starts at step 2 (40%)
+strategy:
+  enabled: true
+  analysis:
+    startingStep: 2
+  steps:
+    - setWeight: 20
+    - pause: {duration: 10m}
+    - setWeight: 40
+    - pause: {duration: 10m}
+    - setWeight: 60
+    - pause: {duration: 10m}
+    - setWeight: 80
+    - pause: {duration: 10m}

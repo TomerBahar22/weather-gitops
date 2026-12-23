@@ -1,0 +1,26 @@
+# AWS Load Balancer Controller (aws/eks-charts)
+# Every value is static: nothing here changes when the stack is rebuilt.
+clusterName: project-eks-cluster
+region: eu-north-1
+# The VPC ID changes every day; the VPC's Name tag doesn't (Terraform var vpc_name)
+vpcTags:
+  Name: eks-vpc
+replicaCount: 1
+# Gateway API only (its controller turns on when the Gateway CRDs exist): no IngressClass
+createIngressClassResource: false
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller # bound to its IAM role by Pod Identity (Terraform)
+# Webhook certificate from cert-manager. Without it the chart generates a new
+# self-signed cert on every render, and Argo would never be in sync.
+enableCertManager: true
+# Only matters for Services of type LoadBalancer (none here); off, so a controller
+# outage can't block creating ordinary Services in other apps.
+enableServiceMutatorWebhook: false
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 256Mi }
+controllerConfig:
+  featureGates:
+    ALBGatewayAPI: true
+

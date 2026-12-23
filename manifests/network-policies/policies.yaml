@@ -1,0 +1,102 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: weather-stage
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:   # ALB (public subnets) -> app, plain HTTP
+        - ipBlock: { cidr: 10.0.0.0/24 }
+        - ipBlock: { cidr: 10.0.1.0/24 }
+      ports:
+        - { port: 8080, protocol: TCP }
+    - from:   # mesh: app -> redis (same ns), Prometheus -> metrics
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-stage } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports:
+        - { port: 15008, protocol: TCP }
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: weather-product
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.0.0.0/24 }
+        - ipBlock: { cidr: 10.0.1.0/24 }
+      ports:
+        - { port: 8080, protocol: TCP }
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-product } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports:
+        - { port: 15008, protocol: TCP }
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }
+---
+# MongoDB: only the two app envs (+ the operator, same namespace)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: mongo
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-stage } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-product } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: mongo } }
+      ports:
+        - { port: 15008, protocol: TCP }
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }
+---
+# Postgres: the two app envs + the CNPG operator (+ same namespace)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: postgres
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-stage } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weather-product } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: postgres } }
+      ports:
+        - { port: 15008, protocol: TCP }
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }
+
+---
+# Vault: only VSO (secret sync), Alloy (metrics) and Vault itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: vault
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault-secrets-operator-system } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault } }
+      ports:
+        - { port: 15008, protocol: TCP }
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }

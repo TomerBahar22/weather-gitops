@@ -1,0 +1,70 @@
+# GatewayClass: Gateways of this class become ALBs (AWS Load Balancer Controller)
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aws-alb
+spec:
+  controllerName: gateway.k8s.aws/alb
+---
+# ALB settings that the Gateway API has no field for
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: weather-gateway
+  namespace: gateway
+spec:
+  scheme: internet-facing # default is internal
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      # ACM cert for *.<domain>: an ALB can't serve a cert from a K8s Secret
+      defaultCertificate: arn:aws:acm:eu-north-1:123456789012:certificate/00000000-0000-0000-0000-000000000000
+  # wafV2.webACL: set by terraform/bootstrap.sh. It takes only an ARN, and the WAF gets
+  # a new ARN on every rebuild; the Argo app ignores this field.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: weather-gateway
+  namespace: gateway
+spec:
+  gatewayClassName: aws-alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: weather-gateway
+  listeners:
+    - name: http # only the redirect route below
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https # cert from the LoadBalancerConfiguration, so no tls block
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [weather-stage, weather-product]
+---
+# HTTP -> HTTPS for every host
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: gateway
+spec:
+  parentRefs:
+    - name: weather-gateway
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

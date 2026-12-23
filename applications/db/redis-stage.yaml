@@ -1,0 +1,36 @@
+# Redis cache for the stage weather app (groundhog2k/redis chart, official redis image).
+# Its own Argo CD app, separate from the weather chart (course requirement).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis-stage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: weather
+  sources:
+    - repoURL: https://groundhog2k.github.io/helm-charts/
+      chart: redis
+      targetRevision: 2.4.8
+      helm:
+        valueFiles:
+          - $values/values/redis.yaml
+    - repoURL: http://10.0.17.18/tomer.bahar/gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: weather-stage
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true

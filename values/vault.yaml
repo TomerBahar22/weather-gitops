@@ -1,0 +1,76 @@
+global:
+  tlsDisable: true # plain HTTP in the pod the Istio ambient mesh adds mTLS between pods
+
+injector:
+  enabled: false # secrets reach pods through VSO, not sidecars 
+
+csi:
+  enabled: false # # secrets reach pods through VSO, not sidecars 
+
+server:
+  image:
+    repository: hashicorp/vault
+    tag: "2.0.4"
+
+  serviceAccount:
+    create: true
+    name: vault # must match the Pod Identity 
+
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+  dataStorage: # Raft data: vault.db + raft log
+    enabled: true
+    size: 1Gi
+    storageClass: gp3
+
+  auditStorage:
+    enabled: false 
+
+  #standalone 1 server , dev memory only , ha 
+  standalone:
+    enabled: false
+
+  ha:
+    enabled: true 
+    replicas: 1
+    disruptionBudget:
+      enabled: false # max number of vaults pod
+    raft:
+      enabled: true
+      setNodeId: true # keep the same ID every apply destroy
+      config: |
+        ui            = true # web ui
+        disable_mlock = true # recommended with Raft
+
+        listener "tcp" {
+          address         = "[::]:8200"
+          cluster_address = "[::]:8201"
+          tls_disable     = 1
+          telemetry {
+            unauthenticated_metrics_access = true # Alloy scrapes /v1/sys/metrics without a token
+          }
+        }
+
+        storage "raft" {
+          path = "/vault/data"
+        }
+
+        seal "awskms" {
+          region     = "eu-north-1"
+          kms_key_id = "alias/weather-app-vault-unseal"
+        }
+
+        service_registration "kubernetes" {} # vault label himself
+
+        telemetry {
+          prometheus_retention_time = "30s"
+          disable_hostname          = true
+        }
+
+# CRD serviceMonitor that point to where the scraper to scrape
+serverTelemetry:
+  serviceMonitor: 
+    enabled: true
+    interval: 30s
